@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="pt-Br">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>teste</title>
+
+    <style>
+        body {
+            background-color: black;
+            color: aliceblue;
+        }
+    </style>
+</head>
+
+<body>
+    <strong>Como jogar?</strong>
+    <br>
+    <p>
+        Abra o inspecionar (clique com o botão direito e depois em inspecionar), acesse o console e use as tecladas WASD para controlar e Enter para selecionar.
+    </p>
+    <strong>Atenção</strong>
+    <br>
+    <p>
+        Se você tem problemas com a tela piscando demais, não jogue.
+    </p>
+    <strong>Descrição</strong>
+    <br>
+    <p>
+        A intenção do projeto é ser o mais simples possível. Tem alguns bugs, mas não me preocupei em polir muito o
+        código, só que me divertir.
+    </p> 
+   
+</body>
+
+<script>
+    const _default_draw = '-';
+    const _default_style = 'color: #282828;';
+    const _marked_style = 'color: white;';
+    const _x_style = 'color: blue; background: #282828;';
+    const _o_style = 'color: red; background: #282828;';
+
+    const _marks = [];
+
+    const _board = Array(3).fill('').map((_e, _y) => {
+        _marks.push([]);
+
+        return Array(3).fill('').map((_ee, _x) => {
+            _marks[_y].push('');
+
+            return {
+                draw: _default_draw,
+                style: _default_style
+            }
+        })
+    });
+
+    const _flags = {
+        x: 'x',
+        o: 'o'
+    };
+
+    const _menu1 = [
+        {
+            text: '1 Joga.',
+            style: 'background: white; color: #282828',
+        },
+        {
+            text: '2 Joga.',
+            style: 'background: #282828; color: white',
+            handle: () => {
+                document.removeEventListener('keydown', keydownHandleMenu);
+                start();
+            }
+        },
+        {
+            text: 'Sobre',
+            style: 'background: #282828; color: white',
+            handle: () => {
+                drawInfo();
+
+                document.addEventListener('keydown', keydownHandleInfo);
+                document.removeEventListener('keydown', keydownHandleMenu);
+            }
+        }
+    ]
+
+    const _buttons_style = {
+        selected: 'background: white; color: #282828',
+        default: 'background: #282828; color: white'
+    }
+
+    let _menuSelected = 0;
+
+    let _turn, _postion, _memory, _winner, _last_render, _frozen_board;
+    let _endSequence = [];
+
+    begin();
+
+    function begin() {
+        document.addEventListener('keydown', keydownHandleMenu);
+
+        drawMenu(_menu1);
+    }
+
+    function start() {
+        _turn = 'x';
+        _postion = { x: 1, y: 1 };
+        _memory = { ..._postion, content: { draw: '-', style: _default_style } };
+
+        _board[1][1].style = _turn == 'x' ? _x_style : _o_style;
+        _board[1][1].draw = _turn;
+
+        drawBoard();
+
+        document.addEventListener('keydown', keydownHandle)
+    }
+
+    function keydownHandle(event) {
+        switch (event.key) {
+            case 'w':
+                _postion.y--;
+                move();
+
+                break;
+            case 's':
+                _postion.y++;
+                move();
+
+                break;
+            case 'a':
+                _postion.x--;
+                move();
+
+                break;
+            case 'd':
+                _postion.x++;
+                move();
+
+                break;
+            case 'Enter':
+                if (_marks[_postion.y][_postion.x] == '') {
+                    _memory.content.draw = _flags[_turn];
+                    _memory.content.style = _marked_style;
+
+                    _marks[_postion.y][_postion.x] = _turn;
+                    _board[_postion.y][_postion.x].style = _turn == 'x' ? _o_style : _x_style;
+
+                    if (check()) {
+                        endMatch();
+
+                        return;
+                    }
+
+                    _turn = _turn == 'x' ? 'o' : 'x';
+                }
+
+                break;
+            default:
+                return;
+        }
+
+        drawBoard(() => {
+            // console.log(_marks)
+            // console.log(_memory);
+            // console.log(_board[_postion.y][_postion.x]);
+        });
+    }
+
+    function keydownHandleMenu(event) {
+        switch (event.key) {
+            case 'w':
+                _menuSelected--;
+
+                break;
+            case 's':
+                _menuSelected++;
+
+                break;
+            case 'Enter':
+                _menu1[_menuSelected].handle();
+
+                return;
+            default:
+                return;
+        }
+
+        _menuSelected = clamp(_menuSelected, 0, 2);
+
+        _menu1.forEach((mn, i) => {
+            mn.style = _buttons_style.default;
+
+            if (i == _menuSelected) mn.style = _buttons_style.selected;
+        });
+
+        drawMenu(_menu1);
+    }
+
+    function keydownHandleInfo(event) {
+        drawMenu(_menu1);
+
+        document.addEventListener('keydown', keydownHandleMenu);
+        document.removeEventListener('keydown', keydownHandleInfo);
+    }
+
+    function drawInfo() {
+        const _content = ['┌───────────┐\n'];
+        const _content_style = [];
+
+        for (let _i = 0; _i < 5; _i++) {
+            _content.push('│           │\n');
+        }
+
+        _content.push('└───────────┘\n');
+
+        _content[2] = '│   Feito   │\n';
+        _content[3] = '│    por    │\n';
+        _content[4] = '│ Rob-Vieira│\n';
+
+        draw(_content, _content_style)
+    }
+
+    function move() {
+        _postion.x = clamp(_postion.x, 0, _board[0].length - 1)
+        _postion.y = clamp(_postion.y, 0, _board.length - 1)
+
+        _board[_memory.y][_memory.x] = _memory.content;
+
+        _memory.x = _postion.x;
+        _memory.y = _postion.y;
+        _memory.content = { ..._board[_postion.y][_postion.x] };
+
+        if (_marks[_postion.y][_postion.x] == '') {
+            _board[_postion.y][_postion.x].style = _turn == 'x' ? _x_style : _o_style;
+            _board[_postion.y][_postion.x].draw = _turn;
+        }
+        else {
+            _board[_postion.y][_postion.x].style = _turn == 'x' ? 'color: blue;' : 'color: red;';
+        }
+    }
+
+    function check() {
+        const _x = _postion.x;
+        const _y = _postion.y;
+
+        let _has_winner = false;
+
+        const _validation = [
+            {
+                name: 'row',
+                result: (_marks[_y][0] == _marks[_y][1] && _marks[_y][1] == _marks[_y][2])
+            },
+            {
+                name: 'col',
+                result: (_marks[0][_x] == _marks[1][_x] && _marks[1][_x] == _marks[2][_x])
+            },
+        ];
+
+        if (_marks[1][1] != '') {
+            _validation.push(
+                {
+                    name: 'd1',
+                    result: (_marks[0][0] == _marks[1][1] && _marks[1][1] == _marks[2][2])
+                },
+                {
+                    name: 'd2',
+                    result: (_marks[0][2] == _marks[1][1] && _marks[1][1] == _marks[2][0])
+                }
+            );
+        }
+
+        _validation.forEach((_v) => {
+            if (_v.result) {
+                _winner = _turn;
+                _has_winner = true;
+                _board[_y][_x].style = _marked_style;
+
+                switch (_v.name) {
+                    case 'row': {
+                        _endSequence = [
+                            { x: 0, y: _y },
+                            { x: 1, y: _y },
+                            { x: 2, y: _y },
+                        ];
+
+                        break;
+                    }
+                    case 'col': {
+                        _endSequence = [
+                            { x: _x, y: 0 },
+                            { x: _x, y: 1 },
+                            { x: _x, y: 2 },
+                        ];
+
+                        break;
+                    }
+                    case 'd1': {
+                        _endSequence = [
+                            { x: 0, y: 0 },
+                            { x: 1, y: 1 },
+                            { x: 2, y: 2 },
+                        ];
+
+                        break;
+                    }
+                    case 'd2': {
+                        _endSequence = [
+                            { x: 0, y: 2 },
+                            { x: 1, y: 1 },
+                            { x: 2, y: 0 },
+                        ];
+
+                        break;
+                    }
+                }
+            }
+            else {
+                if (!_marks[0].includes('') && !_marks[1].includes('') && !_marks[2].includes('')) {
+                    drawMenu(_menu1);
+
+                    document.removeEventListener('keydown', keydownHandle);
+                    document.addEventListener('keydown', keydownHandleMenu);
+                }
+            }
+        });
+
+        return _has_winner;
+    }
+
+    function endMatch(debug) {
+        return new Promise(async (resolve) => {
+            document.removeEventListener('keydown', keydownHandle);
+
+            for (let _ed of _endSequence) {
+                await wait(300);
+                _board[_ed.y][_ed.x].style = _winner == 'x' ? _x_style : _o_style;
+
+                drawBoard(debug);
+
+                _frozen_board = { ..._last_render };
+            }
+
+            await wait(1000);
+
+            await drawResultTransition();
+
+            await drawResult();
+
+            await wait(1000);
+
+            document.addEventListener('keydown', keydownHandleMenu);
+            drawMenu(_menu1);
+
+            resolve();
+        })
+
+    }
+
+    async function drawResult() {
+        const _texts = [
+            _winner == 'x' ? 'Jogador 1' : 'Jogador 2',
+            'Venceu!'
+        ];
+
+        const _content = Array(7).fill(`%c             %c\n`);
+        const _content_style = [];
+
+        _content.forEach(() => {
+            _content_style.push(
+                `background: ${_winner == 'x' ? 'blue' : 'red'};color: white;`,
+                ''
+            );
+        })
+
+        let line = 0;
+
+        for (let text of _texts) {
+            await wait(100);
+
+            let start_line = (13 - text.length) / 2;
+            line += 2;
+
+            for (let _i = 0; _i <= text.length; _i++) {
+                await wait(100);
+                _content[line] = `%c${whiteSpace(start_line)}${text.slice(0, _i)}${whiteSpace(13 - (start_line + _i))}%c\n`
+
+                draw(_content, _content_style)
+            }
+
+        }
+    }
+
+    async function drawResultTransition() {
+        const _content = [..._frozen_board.draw];
+        const _content_style = [..._frozen_board.style];
+
+        for (let _i = 0; _i < _content.length; _i++) {
+            await wait(100)
+
+            const c_count = _content[_i].split('%c').length - 1;
+
+            _content_style.splice(_i * 2, c_count);
+
+            _content[_i] = `%c             %c\n`;
+            _content_style.unshift(
+                `background: ${_winner == 'x' ? 'blue' : 'red'};`,
+                ''
+            )
+
+            draw(_content, _content_style);
+        }
+
+    }
+
+    function drawMenu(buttons = []) {
+        const _content = ['%cJOGO DA VELHA%c\n'];
+        const _content_style = ['background: white; color: #282828', ''];
+        let _current_button = 0;
+
+        for (let _i = 0; _i < 5; _i++) {
+            if ((_i > 0 && _i < 4) && buttons[_current_button]) {
+                let start = ((11 - buttons[_current_button].text.length) / 2);
+
+                _content.push(`│%c${whiteSpace(start)}${buttons[_current_button].text}${whiteSpace(11 - (start + buttons[_current_button].text.length))}%c│\n`);
+                _content_style.push(
+                    buttons[_current_button].style,
+                    ''
+                );
+
+                _current_button++;
+            }
+            else {
+                _content.push('│           │\n');
+            }
+
+        }
+
+        _content.push('└───────────┘\n');
+
+        draw(_content, _content_style)
+    }
+
+    function drawBoard(debug) {
+        const _content = [];
+        const _content_style = [];
+
+        _content.push(`%c  Jogador ${_turn.toUpperCase()}  %c\n`);
+        _content_style.push(
+            'background: white;color: #282828;',
+            ''
+        );
+
+        // _content.push('%c┌───┬───┬───┐%c\n');
+        // _content_style.push(
+        //     'background: white;color: #282828;',
+        //     ''
+        // );
+
+        _board.forEach((_b, _i) => {
+            _content.push(`│ %c${_b[0].draw}%c │ %c${_b[1].draw}%c │ %c${_b[2].draw}%c │\n`);
+            _content_style.push(
+                _b[0].style,
+                '',
+                _b[1].style,
+                '',
+                _b[2].style,
+                ''
+            );
+
+            if (_i < _board.length - 1) {
+                _content.push('├───┼───┼───┤\n');
+            }
+        })
+
+        // _content.push('└───┴───┴───┘\n');
+
+        _content.push(`%c   P1 x P2   %c\n`);
+        _content_style.push(
+            'background: white;color: #282828;',
+            ''
+        );
+
+        draw(_content, _content_style, debug)
+    }
+
+    function draw(content = [], style = [], debug) {
+        console.clear();
+
+        _last_render = {
+            draw: content,
+            flatDraw: content.join(''),
+            style: style
+        };
+
+        console.log(_last_render.flatDraw, ..._last_render.style);
+
+        if (debug) debug();
+    }
+
+    function clamp(value, min, max) {
+        const _r = value < min ? min : value;
+
+        return _r > max ? max : _r;
+    }
+
+    function wait(timestamp) {
+        return new Promise((resolve) => setTimeout(() => resolve(), timestamp));
+    }
+
+    function whiteSpace(spaces = 0) {
+        return Array(Math.floor(spaces)).fill(' ').join('');
+    }
+
+</script>
+
+</html>
